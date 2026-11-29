@@ -153,6 +153,11 @@ input[type=text],input[type=number],input[type=search],input[type=time],input[ty
 .row .amt{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
 .row .amt small{font-weight:400}
 .pos{color:var(--s3)}.neg{color:var(--ink2)}
+.rules{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:16px;margin:8px 0 0;font-size:14.5px}
+.rules dt,.rules dd{margin:0;padding:11px 0;border-bottom:1px solid var(--line)}
+.rules dt{color:var(--ink2);white-space:nowrap}
+.rules dd{color:var(--ink)}
+.rules dt:last-of-type,.rules dd:last-of-type{border-bottom:0}
 
 /* 店家 */
 .chips{display:flex;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px;overflow-x:auto}
@@ -438,12 +443,12 @@ function vMine(){
     : `<p class="note">目前沒有預約。</p><button class="btn ghost block" data-tab="sched" style="margin-top:6px">去看課表</button>`;
   h += '</div>';
   if(me.waits.length) h += `<div class="card"><h2>候補中</h2>${me.waits.map(w => `<div class="row"><span><b>${esc(w.label)}</b><small>候補第 ${w.pos} 位・遞補成功會自動扣 1 堂並傳 LINE 通知</small></span><button class="btn ghost sm" data-unwait="${w.id}">退出</button></div>`).join('')}</div>`;
-  h += `<div class="card"><h2>上課規則</h2><div style="margin-top:6px">
-    <div class="row"><span>每班人數</span><span>最多 ${me.capacity} 人</span></div>
-    <div class="row"><span>自行取消</span><span>開課前 ${me.cutoffHours} 小時以前，退回團課券</span></div>
-    <div class="row"><span>之後取消或未出席</span><span>這堂不退</span></div>
-    <div class="row"><span>額滿候補</span><span>要有團課券才能候補，每堂最多 ${me.waitLimit||3} 人，依順序自動遞補</span></div>
-    <div class="row"><span>一對一、一對二</span><span>請私訊老師預約</span></div></div></div>`;
+  h += `<div class="card"><h2>上課規則</h2><dl class="rules">
+    <dt>每班人數</dt><dd>最多 ${me.capacity} 人</dd>
+    <dt>自行取消</dt><dd>開課前 ${me.cutoffHours} 小時以前，退回團課券</dd>
+    <dt>晚取消／未到</dt><dd>這堂不退團課券</dd>
+    <dt>額滿候補</dt><dd>需有團課券，每堂最多 ${me.waitLimit||3} 人，依順序自動遞補</dd>
+    <dt>私人課</dt><dd>一對一、一對二請私訊老師預約</dd></dl></div>`;
   $('#v-mine').innerHTML = h;
 }
 
@@ -533,7 +538,7 @@ function admStu(d){
   return `<div class="card"><div class="chead"><div><h2>學生團課券</h2><p class="sub">現場收現金或補償時，可以手動加減</p></div><span class="note">${d.students.length} 位</span></div>
     <input id="q" type="search" placeholder="搜尋名字" value="${esc(S.q)}" autocomplete="off"><div id="stuList" style="margin-top:6px">${stuRows(d)}</div>
     <p class="note" style="margin:10px 0 0">學生第一次打開預約頁後就會出現在這裡。</p></div>
-    <div class="card"><h2>匯出資料</h2><p class="sub">學生、預約、轉帳、團課券紀錄，可以用 Excel 或 Google 試算表打開</p>
+    <div class="card"><h2>匯出資料</h2><p class="sub">一個 Excel 檔分頁籤放學生、預約紀錄、轉帳、團課券異動、候補；手機或電腦都能下載</p>
     <button class="btn ghost block" data-export style="margin-top:12px">匯出資料（Excel）</button></div>`;
 }
 function stuRows(d){
@@ -692,10 +697,21 @@ document.addEventListener('click', e => {
   if('padd' in ds){ S.draft.push({id:'', label:'', count:'', price:'', active:true}); render(); const ins = $$('.pe input[data-pf=label]'); ins[ins.length-1]?.focus(); return }
   if('bsave' in ds) return run(async()=>{ applyAdmin(await api('saveBank',{name:$('#bkName').value, account:$('#bkAcct').value, holder:$('#bkHolder').value, month:aym})); refreshMe(); toast('收款帳戶已更新') });
   if('export' in ds) return run(async()=>{
-    const r = await api('exportLink');
-    if(DEMO) return toast('示範畫面不會真的匯出');
-    try{ liff.openWindow({ url:r.url, external:true }) }catch(_){ location.href = r.url }
+    const r = await api('exportLink'); S.expUrl = r.url;
+    openSheet(`<h3>匯出資料</h3><p class="note">可以選「下載全部（Excel，分頁籤）」或單一項目。手機、電腦都能打開，連結 15 分鐘內有效。</p>
+      <div class="acct" style="margin:12px 0"><div class="kv" style="display:block"><span style="display:block;margin-bottom:4px">下載頁連結</span><b id="expLink" style="word-break:break-all;font-weight:500;user-select:all">${esc(r.url)}</b></div></div>
+      <div class="acts" style="flex-direction:column"><button class="btn" data-openexp>打開下載頁</button><button class="btn ghost" data-copyexp>複製連結，傳到電腦打開</button></div>`);
   });
+  if('openexp' in ds){
+    if(DEMO) return toast('示範畫面不會真的匯出');
+    const u = S.expUrl;
+    try{ if(liff.isInClient()) return liff.openWindow({ url:u, external:true }) }catch(_){}
+    if(!window.open(u, '_blank')) location.href = u; return;
+  }
+  if('copyexp' in ds){
+    const sel = () => { const el=$('#expLink'); const r=document.createRange(); r.selectNodeContents(el); const g=getSelection(); g.removeAllRanges(); g.addRange(r); toast('已選取連結，可以直接複製') };
+    try{ navigator.clipboard.writeText(S.expUrl).then(()=>toast('連結已複製，可以用 LINE 傳給自己，在電腦打開'), sel) }catch(_){ sel() } return;
+  }
   if(ds.sd){ const i = +ds.sd, a = S.ns.days; S.ns.days = a.includes(i) ? a.filter(x=>x!==i) : a.concat(i); return render() }
   if(ds.nsmode){ S.ns.mode = ds.nsmode; if(ds.nsmode==='month' && !S.ns.month) S.ns.month = aMonths()[1] || aYm(); return render() }
   if('addslot' in ds){
