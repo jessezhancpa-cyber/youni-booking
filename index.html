@@ -4,8 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Youni 團課預約</title>
-<link rel="preconnect" href="https://script.google.com">
-<link rel="preconnect" href="https://script.googleusercontent.com">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -255,10 +253,11 @@ input[type=text],input[type=number],input[type=search],input[inputmode]{width:10
 <script>
 /* ====== 部署時只需要改這兩行 ====== */
 const LIFF_ID = '2011970969-hRv5sps9';
-const API_URL = 'https://script.google.com/macros/s/AKfycbylDY65KLQZETHqqvMXHSs9aXilW-BU4uiwToz_B2FKtVqBWSuaGb3EdJDSo_WmqTE4RQ/exec';
+const API_URL = 'https://youni-booking.jessezhan-cpa.workers.dev/';
 /* ================================== */
 
 const DEMO = typeof window.__DEMO_API === 'function';
+try{ const l = document.createElement('link'); l.rel = 'preconnect'; l.href = new URL(API_URL).origin; document.head.appendChild(l) }catch(_){}
 const CACHE_KEY = 'youni.boot.v2';
 const WD = '日一二三四五六';
 const TABS = ['sched','tix','mine','admin'];
@@ -447,7 +446,7 @@ function vAdmin(){
     <button class="chip" data-sub="days" aria-pressed="${S.sub==='days'}">開課</button>
     <button class="chip" data-sub="pay" aria-pressed="${S.sub==='pay'}">收款${n?`<em>${n}</em>`:''}</button>
     <button class="chip" data-sub="stu" aria-pressed="${S.sub==='stu'}">學生</button>
-    <button class="chip" data-sub="price" aria-pressed="${S.sub==='price'}">價格</button></div>`;
+    <button class="chip" data-sub="price" aria-pressed="${S.sub==='price'}">收費</button></div>`;
   if(!d){ $('#v-admin').innerHTML = h + skeleton(); return }
   if(S.sub==='days') h += admDays(d, ym);
   if(S.sub==='pay') h += admPay(d);
@@ -489,7 +488,9 @@ function admPay(d){
 function admStu(d){
   return `<div class="card"><div class="chead"><div><h2>學生團課券</h2><p class="sub">現場收現金或補償時，可以手動加減</p></div><span class="note">${d.students.length} 位</span></div>
     <input id="q" type="search" placeholder="搜尋名字" value="${esc(S.q)}" autocomplete="off"><div id="stuList" style="margin-top:6px">${stuRows(d)}</div>
-    <p class="note" style="margin:10px 0 0">學生第一次打開預約頁後就會出現在這裡。</p></div>`;
+    <p class="note" style="margin:10px 0 0">學生第一次打開預約頁後就會出現在這裡。</p></div>
+    <div class="card"><h2>匯出資料</h2><p class="sub">學生、預約、轉帳、團課券紀錄，可以用 Excel 或 Google 試算表打開</p>
+    <button class="btn ghost block" data-export style="margin-top:12px">匯出資料（Excel）</button></div>`;
 }
 function stuRows(d){
   const q = S.q.trim().toLowerCase(), list = d.students.filter(s => !q || String(s.name).toLowerCase().includes(q));
@@ -509,6 +510,12 @@ function admPrice(){
       <div class="per" data-per>${perText(p)}</div></div>`).join('');
   h += `<div style="display:flex;gap:10px;margin-top:14px"><button class="btn ghost" data-padd ${list.length>=8?'disabled':''}>${icon('plus')}新增方案</button><button class="btn" style="flex:1" data-psave>儲存價格</button></div>
     <p class="note" style="margin:10px 0 0">開關關掉代表「下架」，學生看不到但資料保留。已經回報的轉帳會照學生當時看到的金額和堂數處理。</p></div>`;
+  const bk = (S.adm && S.adm.bank) || {};
+  h += `<div class="card"><h2>收款帳戶</h2><p class="sub">學生購買團課券時會看到這個帳戶</p><div style="display:grid;gap:10px;margin-top:12px">
+    <label class="note" style="display:grid;gap:4px">銀行與代碼<input id="bkName" type="text" maxlength="60" value="${esc(bk.name)}" placeholder="例如 國泰世華 013"></label>
+    <label class="note" style="display:grid;gap:4px">帳號<input id="bkAcct" type="text" maxlength="60" inputmode="numeric" value="${esc(bk.account)}" placeholder="例如 0123-4567-8901"></label>
+    <label class="note" style="display:grid;gap:4px">戶名<input id="bkHolder" type="text" maxlength="60" value="${esc(bk.holder)}" placeholder="例如 Youni 工作室"></label>
+    <button class="btn" data-bsave>儲存收款帳戶</button></div></div>`;
   return h;
 }
 function perText(p){
@@ -535,7 +542,8 @@ function go(tab){
   if(!TABS.includes(tab)) return;
   S.tab = tab; render(); window.scrollTo(0,0);
   if(tab==='tix' && S.hist===null) run(async()=>{ S.hist = await api('history'); if(S.tab==='tix') $('#hist').innerHTML = histHtml() }, true);
-  if(tab==='admin' && !S.adm) run(async()=>{ await loadAdmin(); render() });
+  // 每次切到店家都重新抓，才看得到剛回報的轉帳
+  if(tab==='admin') run(async()=>{ await loadAdmin(); if(S.tab==='admin') render() }, !!S.adm);
   if(tab==='sched' && cYm() && !S.sched[cYm()]) run(async()=>{ await loadSched(); render() });
 }
 
@@ -636,6 +644,12 @@ document.addEventListener('click', e => {
     return render();
   }
   if('padd' in ds){ S.draft.push({id:'', label:'', count:'', price:'', active:true}); render(); const ins = $$('.pe input[data-pf=label]'); ins[ins.length-1]?.focus(); return }
+  if('bsave' in ds) return run(async()=>{ applyAdmin(await api('saveBank',{name:$('#bkName').value, account:$('#bkAcct').value, holder:$('#bkHolder').value, month:aym})); refreshMe(); toast('收款帳戶已更新') });
+  if('export' in ds) return run(async()=>{
+    const r = await api('exportLink');
+    if(DEMO) return toast('示範畫面不會真的匯出');
+    try{ liff.openWindow({ url:r.url, external:true }) }catch(_){ location.href = r.url }
+  });
   if('psave' in ds) return run(async()=>{ const r = await api('savePlans',{plans:S.draft, month:aym}); S.draft = JSON.parse(JSON.stringify(r.plans)); applyAdmin(r); refreshMe(); toast('價格已更新') });
 });
 // 店家操作後，自己的團課券、開放月份、價格也一起更新
