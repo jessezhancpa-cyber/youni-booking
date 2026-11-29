@@ -184,6 +184,11 @@ input[type=text],input[type=number],input[type=search],input[type=time],input[ty
 .pill{font-size:12px;background:var(--hover);border-radius:999px;padding:1px 9px}
 .pill.w{background:none;border:1px dashed var(--line)}
 .adj{display:inline-flex;align-items:center;gap:8px}
+.stu{border:0;background:none;padding:0;text-align:left;min-width:0;flex:1;color:var(--ink)}
+.row .adj{flex-shrink:0}
+.stu b{display:block;font-weight:600}
+.stu small{display:block;color:var(--ink2);font-size:12.5px}
+.stu:hover b{text-decoration:underline}
 .adj button{width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:17px;line-height:1}
 .adj b{min-width:26px;text-align:center;font-variant-numeric:tabular-nums}
 .pe{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) minmax(0,1.1fr) auto;gap:8px;align-items:end;padding:12px 0;border-bottom:1px solid var(--line)}
@@ -273,7 +278,7 @@ const LIFF_ID = '2011970969-hRv5sps9';
 const API_URL = 'https://youni-booking.jessezhan-cpa.workers.dev';
 /* ================================== */
 // 版本號（每次更新我會換一個新的，不用改）：學生打開時如果手機裡是舊版，會自動換成新版
-const BUILD = '202611291419';
+const BUILD = '202611292250';
 
 const DEMO = typeof window.__DEMO_API === 'function';
 try{ const l = document.createElement('link'); l.rel = 'preconnect'; l.href = new URL(API_URL).origin; document.head.appendChild(l) }catch(_){}
@@ -307,7 +312,7 @@ async function api(action, data = {}){
 }
 async function run(fn, quiet){
   if(S.busy && !quiet) return; if(!quiet) S.busy = true; $('#loadbar').hidden = false;
-  try { await fn() } catch(e){ toast(e.message || '連線失敗，請再試一次'); console.error(e) }
+  try { await fn() } catch(e){ if(e.code==='NEED_PROFILE'){ profileSheet(true); return } toast(e.message || '連線失敗，請再試一次'); console.error(e) }
   finally { if(!quiet) S.busy = false; $('#loadbar').hidden = true }
 }
 // 用學生自己的帳號在聊天室留一句話，官方帳號會用「回覆」送確認訊息（不佔推播額度）
@@ -457,6 +462,7 @@ function vMine(){
     : `<p class="note">目前沒有預約。</p><button class="btn ghost block" data-tab="sched" style="margin-top:6px">去看課表</button>`;
   h += '</div>';
   if(me.waits.length) h += `<div class="card"><h2>候補中</h2>${me.waits.map(w => `<div class="row"><span><b>${esc(w.label)}</b><small>候補第 ${w.pos} 位・遞補成功會自動扣 1 堂並傳 LINE 通知</small></span><button class="btn ghost sm" data-unwait="${w.id}">退出</button></div>`).join('')}</div>`;
+  h += `<div class="card"><div class="chead" style="margin-bottom:0"><div><h2>我的資料</h2><p class="sub">${me.realName ? `${esc(me.realName)}・${esc(me.phone)}` : '還沒填寫姓名和手機'}</p></div><button class="btn ghost sm" data-editprofile>${me.realName ? '修改' : '填寫'}</button></div></div>`;
   h += `<div class="card"><h2>上課規則</h2><dl class="rules">
     <dt>每班人數</dt><dd>最多 ${me.capacity} 人</dd>
     <dt>自行取消</dt><dd>開課前 ${me.cutoffHours} 小時以前，退回團課券</dd>
@@ -547,7 +553,7 @@ function cashCard(d){
   const studs = [...d.students].sort((a,b)=>String(a.name).localeCompare(String(b.name),'zh-Hant'));
   return `<div class="card"><div class="chead"><div><h2>現場收現金</h2><p class="sub">學生在教室當面付現金時，收到後在這裡登記，堂數會馬上加入並通知學生</p></div></div><div style="display:grid;gap:12px">
     <label class="fl">學生<select id="cashStu" style="height:44px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--surface);color:var(--ink)">
-      <option value="">選擇學生</option>${studs.map(x=>`<option value="${esc(x.userId)}" ${x.userId===cs.user?'selected':''}>${esc(x.name)}（剩 ${x.tickets} 堂）</option>`).join('')}</select></label>
+      <option value="">選擇學生</option>${studs.map(x=>`<option value="${esc(x.userId)}" ${x.userId===cs.user?'selected':''}>${esc(x.name)}${x.realName && x.lineName && x.lineName!==x.realName ? `（${esc(x.lineName)}）` : ''}${x.phone ? `・${esc(tail3(x.phone))}` : ''}・剩 ${x.tickets} 堂</option>`).join('')}</select></label>
     <div class="fl">方案<div class="plans" role="group" aria-label="方案">${plans.map(p=>`<button class="plan" data-cashplan="${esc(p.id)}" aria-pressed="${p.id===cs.plan}"><span class="pn">${esc(p.label)}</span><span class="pp">${money(p.price)}</span><span class="ps">${p.count} 堂</span></button>`).join('')}</div></div>
     <button class="btn block" data-cashsale ${cs.user && pl ? '' : 'disabled'}>${pl ? `已收到現金 ${money(pl.price)}，加入 ${pl.count} 堂` : '已收到現金，加入堂數'}</button>
     <p class="note" style="margin:0">名單裡找不到的話，請學生先從 LINE 打開一次預約頁。</p></div></div>`;
@@ -556,23 +562,25 @@ function admPay(d){
   const cc = cashCard(d);
   if(!d.payments.length) return cc + `<div class="card empty"><b>沒有待確認的轉帳</b>學生回報轉帳後會出現在這裡，你也會收到 LINE 通知。</div>`;
   return cc + `<div class="dayh"><h2>待確認的轉帳</h2><span class="note">${d.payments.length} 筆</span></div>` + d.payments.map(p => { const cash = p.method==='cash';
-    return `<div class="card"><div class="sess-h"><div><b>${esc(p.name)}</b><div class="sub">${esc(p.createdAt)} 登記</div></div><span class="tag ${cash?'me':'warn'}">${cash?'現金':'轉帳'}</span></div>
+    return `<div class="card"><div class="sess-h"><div><b>${esc(p.name)}</b><div class="sub">${p.phone ? `手機 ${esc(tail3(p.phone))}・` : ''}${esc(p.createdAt)} 登記</div></div><span class="tag ${cash?'me':'warn'}">${cash?'現金':'轉帳'}</span></div>
     <div class="acct" style="margin:12px 0"><div class="kv"><span>方案</span><span>${esc(p.label)}</span></div><div class="kv"><span>金額</span><b>${money(p.amount)}</b></div>
       ${cash ? '<div class="kv"><span>付款方式</span><span>現場付現金</span></div>' : `<div class="kv"><span>轉出帳號末 5 碼</span><b>${esc(p.last5)}</b></div>`}</div>
     <div style="display:flex;gap:10px"><button class="btn ghost" style="flex:1" data-reject="${p.paymentId}">${cash?'取消登記':'查無這筆'}</button><button class="btn" style="flex:2" data-ok="${p.paymentId}">${cash?'已收到現金':'確認收款'}，發 ${p.count} 堂</button></div></div>`; }).join('');
 }
 function admStu(d){
   return `<div class="card"><div class="chead"><div><h2>學生團課券</h2><p class="sub">補償、更正時可以手動加減；收現金請用「收款 → 現場收現金」，才會留下收款紀錄</p></div><span class="note">${d.students.length} 位</span></div>
-    <input id="q" type="search" placeholder="搜尋名字" value="${esc(S.q)}" autocomplete="off"><div id="stuList" style="margin-top:6px">${stuRows(d)}</div>
+    <input id="q" type="search" placeholder="搜尋姓名、LINE 名稱或手機" value="${esc(S.q)}" autocomplete="off"><p class="note" style="margin:6px 0 0">點學生名字可以修改姓名、手機、備註</p><div id="stuList" style="margin-top:6px">${stuRows(d)}</div>
     <p class="note" style="margin:10px 0 0">學生第一次打開預約頁後就會出現在這裡。</p></div>
     <div class="card"><h2>匯出資料</h2><p class="sub">一個 Excel 檔分頁籤放學生、預約紀錄、轉帳、團課券異動、候補；手機或電腦都能下載</p>
     <button class="btn ghost block" data-export style="margin-top:12px">匯出資料（Excel）</button></div>`;
 }
 function stuRows(d){
-  const q = S.q.trim().toLowerCase(), list = d.students.filter(s => !q || String(s.name).toLowerCase().includes(q));
+  const q = S.q.trim().toLowerCase(), qd = q.replace(/\D/g,'');
+  const list = d.students.filter(s => !q || [s.name, s.lineName, s.note].some(v => String(v||'').toLowerCase().includes(q)) || (qd.length >= 3 && String(s.phone).includes(qd)));
   if(!list.length) return '<p class="note">找不到符合的學生</p>';
-  return list.map(s => `<div class="row"><span>${esc(s.name)}</span><span class="adj">
-    <button data-adj="${esc(s.userId)}" data-delta="-1" aria-label="${esc(s.name)} 減 1 堂">−</button><b>${s.tickets}</b><button data-adj="${esc(s.userId)}" data-delta="1" aria-label="${esc(s.name)} 加 1 堂">+</button></span></div>`).join('');
+  return list.map(s => `<div class="row"><button class="stu" data-editstu="${esc(s.userId)}"><b>${esc(s.name)}</b>
+      <small>${s.realName ? `LINE：${esc(s.lineName)}` : '<span style="color:var(--warnInk)">還沒填真實姓名</span>'}${s.phone ? `・手機 ${esc(tail3(s.phone))}` : ''}${s.note ? `・${esc(s.note)}` : ''}</small></button>
+    <span class="adj"><button data-adj="${esc(s.userId)}" data-delta="-1" aria-label="${esc(s.name)} 減 1 堂">−</button><b>${s.tickets}</b><button data-adj="${esc(s.userId)}" data-delta="1" aria-label="${esc(s.name)} 加 1 堂">+</button></span></div>`).join('');
 }
 function admPrice(){
   const list = S.draft || [];
@@ -628,6 +636,30 @@ function closeSheet(){ $('#sheet').hidden = true; $('#scrim').hidden = true }
 function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'), 2800) }
 function findS(id){ const d = S.tab==='admin' ? S.adm : S.sched[cYm()]; return d && d.sessions.find(s=>s.id===id) }
 
+/* ---------- 學生資料（真實姓名、手機） ---------- */
+const tail3 = p => p ? '…' + String(p).slice(-3) : '';
+function profileSheet(first){
+  const me = S.me;
+  openSheet(`<h3>${first ? '第一次使用，請填寫資料' : '我的資料'}</h3>
+    <p class="note">${first ? '老師會用這些資料認出你，只需要填一次。' : '老師會用這些資料認出你。'}</p>
+    <div style="display:grid;gap:12px;margin-top:12px">
+      <label class="fl">真實姓名<input id="pfName" type="text" maxlength="20" autocomplete="name" value="${esc(me.realName||'')}"></label>
+      <label class="fl">手機<input id="pfPhone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" value="${esc(me.phone||'')}"></label>
+    </div>
+    <div class="acts"><button class="btn ghost" data-close>${first ? '稍後再填' : '取消'}</button><button class="btn" data-saveprofile="${first?1:''}">儲存</button></div>`);
+}
+const needProfileGate = () => { if(S.me && S.me.needProfile){ profileSheet(true); return true } return false };
+function stuSheet(id){
+  const st = S.adm.students.find(x=>x.userId===id); if(!st) return;
+  openSheet(`<h3>學生資料</h3><p class="note">LINE 名稱：${esc(st.lineName)}・剩 ${st.tickets} 堂</p>
+    <div style="display:grid;gap:12px;margin-top:12px">
+      <label class="fl">真實姓名<input id="esName" type="text" maxlength="20" value="${esc(st.realName)}"></label>
+      <label class="fl">手機<input id="esPhone" type="tel" inputmode="tel" maxlength="20" value="${esc(st.phone)}"></label>
+      <label class="fl">備註（只有店家看得到）<input id="esNote" type="text" maxlength="60" value="${esc(st.note)}" ></label>
+    </div>
+    <div class="acts"><button class="btn ghost" data-close>取消</button><button class="btn" data-savestu="${esc(id)}">儲存</button></div>`);
+}
+
 function askBook(s){
   const t = S.me.tickets;
   if(t < 1) return openSheet(`<h3>團課券不足</h3><p class="note">預約 ${label(s.id)} 需要 1 堂團課券，你目前剩 0 堂。</p>
@@ -665,14 +697,16 @@ document.addEventListener('click', e => {
 
   // 學生
   const ym = cYm();
-  if(ds.book) return askBook(findS(ds.book));
+  if(ds.book){ if(needProfileGate()) return; return askBook(findS(ds.book)) }
   if(ds.cancel) return askCancel(ds.cancel);
   if(ds.confirm) return run(async()=>{ const r=await api('book',{sessionId:ds.confirm, month:ym}); closeSheet(); applyStudent(r); toast('預約成功'); say('預約 '+label(ds.confirm)) });
   if(ds.docancel) return run(async()=>{ const r=await api('cancel',{sessionId:ds.docancel, month:ym}); closeSheet(); applyStudent(r); toast('已取消，團課券已退回'); say('取消 '+label(ds.docancel)) });
+  if(ds.wait && needProfileGate()) return;
   if(ds.wait && S.me.tickets < 1) return openSheet(`<h3>團課券不足</h3><p class="note">要有團課券才能候補。購買並確認收款後，就可以加入候補。</p>
     <div class="acts"><button class="btn ghost" data-close>先不要</button><button class="btn" data-close data-tab="tix">購買團課券</button></div>`);
   if(ds.wait) return run(async()=>{ const r=await api('waitJoin',{sessionId:ds.wait, month:ym}); applyStudent(r); toast('已加入候補，有空位會自動幫你預約'); say('候補 '+label(ds.wait)) });
   if(ds.unwait) return run(async()=>{ const r=await api('waitLeave',{sessionId:ds.unwait, month:ym}); applyStudent(r); toast('已退出候補') });
+  if('notify' in ds && needProfileGate()) return;
   if('notify' in ds){
     const v = ($('#last5').value||'').trim();
     if(!/^\d{5}$/.test(v)){ $('#last5').focus(); return toast('請填寫帳號末 5 碼，老師才能對帳') }
@@ -737,6 +771,15 @@ document.addEventListener('click', e => {
       <div class="acts"><button class="btn ghost" data-close>返回</button><button class="btn" data-doreject="${p.paymentId}">確定</button></div>`);
   }
   if(ds.doreject) return run(async()=>{ applyAdmin(await api('rejectPayment',{paymentId:ds.doreject, month:aym})); closeSheet(); refreshMe(); toast('已通知學生') });
+  if('editprofile' in ds) return profileSheet(false);
+  if('saveprofile' in ds){
+    const first = !!ds.saveprofile, realName = $('#pfName').value.trim(), phone = $('#pfPhone').value.trim();
+    if(!realName){ $('#pfName').focus(); return toast('請填寫姓名') }
+    if(phone.replace(/\D/g,'').length < 8){ $('#pfPhone').focus(); return toast('請填寫正確的手機號碼') }
+    return run(async()=>{ const r = await api('saveProfile',{ realName, phone, month:cYm() }); closeSheet(); applyStudent(r); toast(first ? '資料已儲存，可以繼續了' : '資料已更新') });
+  }
+  if(ds.editstu) return stuSheet(ds.editstu);
+  if(ds.savestu) return run(async()=>{ applyAdmin(await api('updateStudent',{ userId:ds.savestu, realName:$('#esName').value, phone:$('#esPhone').value, note:$('#esNote').value, month:aym })); closeSheet(); toast('學生資料已更新') });
   if(ds.adj) return run(async()=>{ applyAdmin(await api('adjustTickets',{userId:ds.adj, delta:Number(ds.delta), month:aym})); refreshMe() });
   if(ds.pact){
     const i = +b.closest('[data-pi]').dataset.pi;
