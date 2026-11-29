@@ -88,6 +88,11 @@ main{max-width:560px;margin:0 auto;padding:16px 16px 24px}
 .grid button.cd{font-weight:600}
 .grid button.cd:hover{background:var(--hover)}
 .grid button.cd.past{color:var(--neg);font-weight:400}
+.grid button.cd.empty{font-weight:400;color:var(--ink2)}
+.days7{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.days7 button{height:40px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-weight:600}
+.days7 button[aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:var(--onbtn)}
+.fl{display:grid;gap:6px;font-size:13px;color:var(--ink2)}
 .grid button.cd.shut .d{text-decoration:line-through;color:var(--neg)}
 .grid button.cd[aria-pressed=true]{background:var(--brandBg);box-shadow:inset 0 0 0 1.5px var(--brand);color:var(--brandInk)}
 .grid button.cd[aria-pressed=true] .d{color:var(--brandInk)}
@@ -141,7 +146,7 @@ main{max-width:560px;margin:0 auto;padding:16px 16px 24px}
 .kv b{font-weight:600;font-variant-numeric:tabular-nums}
 .copy{display:inline-flex;align-items:center;gap:8px;text-align:right}
 .copy b{user-select:all}
-input[type=text],input[type=number],input[type=search],input[inputmode]{width:100%;height:44px;font:inherit;font-size:16px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+input[type=text],input[type=number],input[type=search],input[type=time],input[type=month],input[type=date],input[inputmode]{width:100%;height:44px;font:inherit;font-size:16px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);font-size:14.5px}
 .row:last-child{border-bottom:0}
 .row small{display:block;color:var(--ink2);font-size:12.5px}
@@ -261,7 +266,7 @@ try{ const l = document.createElement('link'); l.rel = 'preconnect'; l.href = ne
 const CACHE_KEY = 'youni.boot.v2';
 const WD = '日一二三四五六';
 const TABS = ['sched','tix','mine','admin'];
-const S = { me:null, sched:{}, adm:null, tab:'sched', mi:{c:0,a:0}, sel:{c:null,a:null}, pick:null, busy:false, hist:null, sub:'days', draft:null, q:'' };
+const S = { me:null, sched:{}, adm:null, tab:'sched', mi:{c:0,a:0}, sel:{c:null,a:null}, pick:null, busy:false, hist:null, sub:'days', draft:null, q:'', ns:{ days:[], time:'19:00', mode:'always', month:'', from:'', to:'' } };
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => 'NT$' + Number(n||0).toLocaleString('zh-TW');
@@ -331,9 +336,11 @@ function calendar(ym, d, mode){
   const [y,m] = ym.split('-').map(Number), notes = d.dayNotes || {}, sel = S.sel[mode];
   const byDate = {}; d.sessions.forEach(s => (byDate[s.date] = byDate[s.date] || []).push(s));
   const first = new Date(y, m-1, 1).getDay(), days = new Date(y, m, 0).getDate(), tk = todayKey();
+  const on = new Set(d.sessions.map(s => pDate(s.date).getDay()));
   let h = '<span></span>'.repeat(first);
   for(let i=1;i<=days;i++){
     const k = `${y}-${String(m).padStart(2,'0')}-${String(i).padStart(2,'0')}`, ss = byDate[k], today = k===tk ? ' today' : '';
+    if(!ss && mode==='a'){ h += `<button class="cd empty${today}" data-day="${k}" aria-pressed="${k===sel}" aria-label="${m}月${i}日"><span class="d">${i}</span><span class="dots"></span></button>`; continue }
     if(!ss){ h += `<span class="off${today}"><span class="d">${i}</span></span>`; continue }
     const past = ss.every(s=>s.past), shut = k in notes;
     h += `<button class="cd${past?' past':''}${shut?' shut':''}${today}" data-day="${k}" aria-pressed="${k===sel}" aria-label="${m}月${i}日">
@@ -342,7 +349,7 @@ function calendar(ym, d, mode){
   const legend = mode==='c'
     ? '<span><i class="dot open"></i>可預約</span><span><i class="dot full"></i>額滿</span><span><i class="dot me"></i>你的預約</span><span><i class="dot x"></i>不開放</span>'
     : '<span><i class="dot open"></i>還有名額</span><span><i class="dot full"></i>額滿</span><span><i class="dot x"></i>不開放</span>';
-  return `<div class="card cal"><div class="wd"><span>日</span><span>一</span><span class="on">二</span><span>三</span><span class="on">四</span><span>五</span><span class="on">六</span></div>
+  return `<div class="card cal"><div class="wd">${[...WD].map((c,i)=>`<span${on.has(i)?' class="on"':''}>${c}</span>`).join('')}</div>
     <div class="grid">${h}</div><div class="legend">${legend}</div></div>`;
 }
 function capBar(s){
@@ -378,12 +385,13 @@ function sessCard(s){
   if(s.closed){ tag = '<span class="tag mute">不開放</span>'; btn = '' }
   else if(s.past){ tag = '<span class="tag mute">已結束</span>'; btn = '' }
   else if(s.mine){ tag = '<span class="tag me">已預約</span>'; btn = `<button class="btn mine block" data-cancel="${s.id}">查看或取消</button>` }
-  else if(s.waiting){ tag = '<span class="tag warn">候補中</span>'; btn = `<button class="btn ghost block" data-unwait="${s.id}">退出候補</button>` }
-  else if(L<=0){ tag = '<span class="tag mute">額滿</span>'; btn = `<button class="btn ghost block" data-wait="${s.id}">加入候補</button>` }
+  else if(s.waiting){ tag = `<span class="tag warn">候補第 ${s.waitPos} 位</span>`; btn = `<button class="btn ghost block" data-unwait="${s.id}">退出候補</button>` }
+  else if(L<=0 && s.waitCount >= s.waitLimit){ tag = '<span class="tag mute">候補已滿</span>'; btn = `<button class="btn ghost block" disabled>候補已滿（${s.waitLimit} 人）</button>` }
+  else if(L<=0){ tag = '<span class="tag mute">額滿</span>'; btn = `<button class="btn ghost block" data-wait="${s.id}">加入候補・目前 ${s.waitCount}/${s.waitLimit} 人</button>` }
   else { tag = `<span class="tag${L===1?' warn':''}">剩 ${L} 位</span>`; btn = `<button class="btn block" data-book="${s.id}">預約這堂</button>` }
   return `<article class="card sess${s.past||s.closed?' dim':''}">
     <div class="sess-h"><div><div class="time">${s.time}</div><div class="sub">${s.time}–${s.end}・55 分鐘</div></div>${tag}</div>
-    ${s.closed?'':capBar(s)}${btn}</article>`;
+    ${s.closed?'':capBar(s)}${L<=0 && !s.closed && !s.past && !s.mine ? `<p class="note" style="margin:-4px 0 0">需要有團課券才能候補。有人取消時，會依照候補順序自動幫你預約並扣 1 堂，並馬上用 LINE 通知你。</p>` : ''}${btn}</article>`;
 }
 
 /* ---------- 團課券 ---------- */
@@ -429,11 +437,12 @@ function vMine(){
       ${b.canCancel ? `<button class="btn ghost sm" data-cancel="${b.id}">取消</button>` : '<span class="tag mute">不可自行取消</span>'}</div>`).join('')
     : `<p class="note">目前沒有預約。</p><button class="btn ghost block" data-tab="sched" style="margin-top:6px">去看課表</button>`;
   h += '</div>';
-  if(me.waits.length) h += `<div class="card"><h2>候補中</h2>${me.waits.map(w => `<div class="row"><span>${esc(w.label)}<small>有人取消時會自動幫你預約並扣 1 堂</small></span><button class="btn ghost sm" data-unwait="${w.id}">退出</button></div>`).join('')}</div>`;
+  if(me.waits.length) h += `<div class="card"><h2>候補中</h2>${me.waits.map(w => `<div class="row"><span><b>${esc(w.label)}</b><small>候補第 ${w.pos} 位・遞補成功會自動扣 1 堂並傳 LINE 通知</small></span><button class="btn ghost sm" data-unwait="${w.id}">退出</button></div>`).join('')}</div>`;
   h += `<div class="card"><h2>上課規則</h2><div style="margin-top:6px">
     <div class="row"><span>每班人數</span><span>最多 ${me.capacity} 人</span></div>
     <div class="row"><span>自行取消</span><span>開課前 ${me.cutoffHours} 小時以前，退回團課券</span></div>
     <div class="row"><span>之後取消或未出席</span><span>這堂不退</span></div>
+    <div class="row"><span>額滿候補</span><span>要有團課券才能候補，每堂最多 ${me.waitLimit||3} 人，依順序自動遞補</span></div>
     <div class="row"><span>一對一、一對二</span><span>請私訊老師預約</span></div></div></div>`;
   $('#v-mine').innerHTML = h;
 }
@@ -444,11 +453,13 @@ function vAdmin(){
   const n = d ? d.payments.length : 0;
   let h = `<div class="chips" role="group" aria-label="店家功能">
     <button class="chip" data-sub="days" aria-pressed="${S.sub==='days'}">開課</button>
+    <button class="chip" data-sub="slots" aria-pressed="${S.sub==='slots'}">時段</button>
     <button class="chip" data-sub="pay" aria-pressed="${S.sub==='pay'}">收款${n?`<em>${n}</em>`:''}</button>
     <button class="chip" data-sub="stu" aria-pressed="${S.sub==='stu'}">學生</button>
     <button class="chip" data-sub="price" aria-pressed="${S.sub==='price'}">收費</button></div>`;
   if(!d){ $('#v-admin').innerHTML = h + skeleton(); return }
   if(S.sub==='days') h += admDays(d, ym);
+  if(S.sub==='slots') h += admSlots(d);
   if(S.sub==='pay') h += admPay(d);
   if(S.sub==='stu') h += admStu(d);
   if(S.sub==='price') h += admPrice();
@@ -467,6 +478,9 @@ function admDays(d, ym){
   h += calendar(ym, d, 'a');
   const date = S.sel.a; if(!date) return h;
   const ss = d.sessions.filter(s=>s.date===date), shut = date in (d.dayNotes||{});
+  const addOne = `<div class="row" style="display:grid;gap:8px"><span><b>在這天加開一堂</b><small>只開這一天，不影響其他日子・每堂 55 分鐘</small></span>
+      <div style="display:flex;gap:8px"><input id="oneTime" type="time" step="300" value="19:00" aria-label="加開時間"><button class="btn ghost" data-addone="${date}">加開</button></div></div>`;
+  if(!ss.length) return h + `<div class="dayh"><h2>${md(date)}</h2><span class="note">這天沒有排課</span></div><div class="card">${addOne}</div>`;
   h += `<div class="dayh"><h2>${md(date)}</h2><span class="note">${shut?'整天不開放':'用開關調整'}</span></div><div class="card">
     <div class="row"><span><b>整天不開放</b><small>${shut?'學生會看到「這天不開放預約」':'例如老師請假、工作室活動'}</small></span>
       <button class="sw" role="switch" aria-checked="${shut}" aria-label="整天不開放" data-shutday="${date}"></button></div>`;
@@ -477,7 +491,37 @@ function admDays(d, ym){
       <span class="roster">${s.roster.length ? s.roster.map(n=>`<span class="pill">${esc(n)}</span>`).join('') : '<span class="note">還沒有人預約</span>'}${s.waitlist.map(n=>`<span class="pill w">候補 ${esc(n)}</span>`).join('')}</span></span>
       <button class="sw" role="switch" aria-checked="${!s.closed}" aria-label="${s.time} 開放預約" data-sess="${s.id}" ${shut||s.past?'disabled':''}></button></div>`;
   });
-  return h + '</div>';
+  return h + addOne + '</div>';
+}
+const fmtD = x => { const [y,m,dd] = x.split('-'); return `${y}/${+m}/${+dd}` };
+function slotTitle(r){ return r.from && r.from===r.to ? `${fmtD(r.from)}（${WD[r.dow]}）${r.time}–${r.end}` : `每週${WD[r.dow]} ${r.time}–${r.end}` }
+function slotSub(r){
+  if(r.from && r.from===r.to) return '單日加開';
+  if(r.from && r.to) return `${fmtD(r.from)} – ${fmtD(r.to)}`;
+  if(r.from) return `${fmtD(r.from)} 起`;
+  if(r.to) return `到 ${fmtD(r.to)} 為止`;
+  return '一直開';
+}
+function admSlots(d){
+  const ord = x => (x.dow+6)%7, sorter = (a,b) => (a.from||'').localeCompare(b.from||'') || ord(a)-ord(b) || a.time.localeCompare(b.time);
+  const weekly = d.slots.filter(r=>!r.from && !r.to).sort(sorter), single = d.slots.filter(r=>r.from && r.from===r.to).sort(sorter);
+  const ranged = d.slots.filter(r=>(r.from||r.to) && r.from!==r.to).sort(sorter);
+  const rows = list => list.map(r => `<div class="row"><span><b>${slotTitle(r)}</b><small>${slotSub(r)}</small></span><button class="btn ghost sm" data-endslot="${r.id}">停開</button></div>`).join('');
+  const grp = (t, list, empty) => `<div class="card"><h2>${t}</h2><div style="margin-top:4px">${list.length ? rows(list) : `<p class="note">${empty}</p>`}</div></div>`;
+  const n = S.ns, days = [1,2,3,4,5,6,0];
+  let h = grp('每週固定', weekly, '目前沒有每週固定的時段') + grp('期間限定', ranged, '例如只在某個月多開的時段') + grp('單日加開', single, '也可以在「開課」的日曆點某一天直接加開');
+  h += `<div class="card"><div class="chead"><div><h2>新增時段</h2><p class="sub">每堂 55 分鐘・每班 ${S.me.capacity} 人</p></div></div><div style="display:grid;gap:14px">
+    <div class="fl">星期（可以選好幾天）<div class="days7" role="group" aria-label="星期">${days.map(i=>`<button data-sd="${i}" aria-pressed="${n.days.includes(i)}">${WD[i]}</button>`).join('')}</div></div>
+    <label class="fl">開始時間<input id="nsTime" type="time" step="300" value="${esc(n.time)}"></label>
+    <div class="fl">期間<div class="chips" role="group" aria-label="期間">
+      <button class="chip" data-nsmode="always" aria-pressed="${n.mode==='always'}">一直開</button>
+      <button class="chip" data-nsmode="month" aria-pressed="${n.mode==='month'}">只開某個月</button>
+      <button class="chip" data-nsmode="range" aria-pressed="${n.mode==='range'}">自訂日期</button></div></div>
+    ${n.mode==='month' ? `<label class="fl">月份<input id="nsMonth" type="month" value="${esc(n.month)}"></label>` : ''}
+    ${n.mode==='range' ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="fl">從<input id="nsFrom" type="date" value="${esc(n.from)}"></label><label class="fl">到<input id="nsTo" type="date" value="${esc(n.to)}"></label></div><p class="note" style="margin:-6px 0 0">其中一個可以留空，代表不限。</p>` : ''}
+    <button class="btn block" data-addslot>新增時段</button>
+    <p class="note" style="margin:0">新增後，學生要在「開課」有打開的月份才看得到。停開時段時，已經上過的課紀錄會保留。</p></div></div>`;
+  return h;
 }
 function admPay(d){
   if(!d.payments.length) return `<div class="card empty"><b>沒有待確認的轉帳</b>學生回報轉帳後會出現在這裡，你也會收到 LINE 通知</div>`;
@@ -593,6 +637,8 @@ document.addEventListener('click', e => {
   if(ds.cancel) return askCancel(ds.cancel);
   if(ds.confirm) return run(async()=>{ const r=await api('book',{sessionId:ds.confirm, month:ym}); closeSheet(); applyStudent(r); toast('預約成功'); say('預約 '+label(ds.confirm)) });
   if(ds.docancel) return run(async()=>{ const r=await api('cancel',{sessionId:ds.docancel, month:ym}); closeSheet(); applyStudent(r); toast('已取消，團課券已退回'); say('取消 '+label(ds.docancel)) });
+  if(ds.wait && S.me.tickets < 1) return openSheet(`<h3>團課券不足</h3><p class="note">要有團課券才能候補。購買並確認收款後，就可以加入候補。</p>
+    <div class="acts"><button class="btn ghost" data-close>先不要</button><button class="btn" data-close data-tab="tix">購買團課券</button></div>`);
   if(ds.wait) return run(async()=>{ const r=await api('waitJoin',{sessionId:ds.wait, month:ym}); applyStudent(r); toast('已加入候補，有空位會自動幫你預約'); say('候補 '+label(ds.wait)) });
   if(ds.unwait) return run(async()=>{ const r=await api('waitLeave',{sessionId:ds.unwait, month:ym}); applyStudent(r); toast('已退出候補') });
   if('notify' in ds){
@@ -650,6 +696,22 @@ document.addEventListener('click', e => {
     if(DEMO) return toast('示範畫面不會真的匯出');
     try{ liff.openWindow({ url:r.url, external:true }) }catch(_){ location.href = r.url }
   });
+  if(ds.sd){ const i = +ds.sd, a = S.ns.days; S.ns.days = a.includes(i) ? a.filter(x=>x!==i) : a.concat(i); return render() }
+  if(ds.nsmode){ S.ns.mode = ds.nsmode; if(ds.nsmode==='month' && !S.ns.month) S.ns.month = aMonths()[1] || aYm(); return render() }
+  if('addslot' in ds){
+    const n = S.ns;
+    if(n.mode!=='date' && !n.days.length) return toast('請至少選一個星期');
+    return run(async()=>{ const r = await api('addSlot',{ days:n.days, time:n.time, mode:n.mode, slotMonth:n.month, from:n.from, to:n.to, view:aym });
+      S.ns.days = []; applyAdmin(r); S.sched = {}; toast(r.notice || '已新增') });
+  }
+  if(ds.addone) return run(async()=>{ const r = await api('addSlot',{ mode:'date', date:ds.addone, time:$('#oneTime').value, view:aym }); applyAdmin(r); S.sched = {}; toast(r.notice || '已加開') });
+  if(ds.endslot){
+    const r = S.adm.slots.find(x=>x.id===+ds.endslot);
+    return run(async()=>{ const imp = await api('slotImpact',{ id:r.id });
+      openSheet(`<h3>停開「${esc(slotTitle(r))}」？</h3><p class="note">${imp.count ? `之後已經有 ${imp.count} 人次預約這個時段。停開後會自動幫他們取消、退回團課券，並用 LINE 通知。` : '目前沒有人預約這個時段之後的課。'}</p>
+        <p class="note">已經上過的課紀錄會保留。</p><div class="acts"><button class="btn ghost" data-close>先不要</button><button class="btn danger" data-doend="${r.id}">確定停開</button></div>`) });
+  }
+  if(ds.doend) return run(async()=>{ const r = await api('endSlot',{ id:+ds.doend, month:aym }); closeSheet(); applyAdmin(r); S.sched = {}; toast(r.notice || '已停開') });
   if('psave' in ds) return run(async()=>{ const r = await api('savePlans',{plans:S.draft, month:aym}); S.draft = JSON.parse(JSON.stringify(r.plans)); applyAdmin(r); refreshMe(); toast('價格已更新') });
 });
 // 店家操作後，自己的團課券、開放月份、價格也一起更新
@@ -658,12 +720,17 @@ function refreshMe(){ run(async()=>{ const r = await api('me'); applyMe(r); S.sc
 document.addEventListener('input', e => {
   const el = e.target;
   if(el.id==='q'){ S.q = el.value; $('#stuList').innerHTML = stuRows(S.adm); return }
+  if(el.id==='nsTime'){ S.ns.time = el.value; return }
+  if(el.id==='nsMonth'){ S.ns.month = el.value; return }
+  if(el.id==='nsFrom'){ S.ns.from = el.value; return }
+  if(el.id==='nsTo'){ S.ns.to = el.value; return }
   if(el.dataset.pf){
     const row = el.closest('[data-pi]'), p = S.draft[+row.dataset.pi];
     p[el.dataset.pf] = el.dataset.pf==='label' ? el.value : el.value===''?'':Number(el.value);
     row.querySelector('[data-per]').textContent = perText(p);
   }
 });
+document.addEventListener('change', e => { const m = { nsTime:'time', nsMonth:'month', nsFrom:'from', nsTo:'to' }[e.target.id]; if(m) S.ns[m] = e.target.value });
 document.addEventListener('keydown', e => { if(e.key==='Escape') closeSheet() });
 
 /* ---------- 啟動 ---------- */
