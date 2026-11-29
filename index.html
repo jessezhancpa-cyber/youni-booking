@@ -268,8 +268,10 @@ input[type=text],input[type=number],input[type=search],input[type=time],input[ty
 <script>
 /* ====== 部署時只需要改這兩行 ====== */
 const LIFF_ID = '2011970969-hRv5sps9';
-const API_URL = 'https://youni-booking.jessezhan-cpa.workers.dev/';
+const API_URL = 'https://youni-booking.jessezhan-cpa.workers.dev';
 /* ================================== */
+// 版本號（每次更新我會換一個新的，不用改）：學生打開時如果手機裡是舊版，會自動換成新版
+const BUILD = '202611291415';
 
 const DEMO = typeof window.__DEMO_API === 'function';
 try{ const l = document.createElement('link'); l.rel = 'preconnect'; l.href = new URL(API_URL).origin; document.head.appendChild(l) }catch(_){}
@@ -797,6 +799,23 @@ document.addEventListener('change', e => {
   const m = { nsTime:'time', nsMonth:'month', nsFrom:'from', nsTo:'to' }[e.target.id]; if(m) S.ns[m] = e.target.value });
 document.addEventListener('keydown', e => { if(e.key==='Escape') closeSheet() });
 
+/* ---------- 自動更新：發現 GitHub 上有新版就重新載入 ---------- */
+async function checkUpdate(){
+  if(DEMO) return;
+  try{
+    const res = await fetch(location.pathname + '?build-check=' + Date.now(), { cache:'no-store' });
+    if(!res.ok) return;
+    const m = /const BUILD = '([^']+)'/.exec(await res.text());
+    if(!m || m[1] === BUILD) return;
+    const u = new URL(location.href);
+    if(u.searchParams.get('_v') === m[1]) return;           // 已經試過重新載入，不再重複
+    try{ const k = 'youni.reload.' + m[1]; if(sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1') }catch(_){}
+    u.searchParams.set('_v', m[1]);
+    toast('有新版本，正在更新…');
+    setTimeout(() => location.replace(u.toString()), 700);
+  }catch(_){}
+}
+
 /* ---------- 啟動 ---------- */
 function startTab(){
   const p = new URLSearchParams(location.search); let t = p.get('tab');
@@ -821,8 +840,10 @@ function startTab(){
     S.mi.c = Math.max(0, cMonths().indexOf(r.schedule && r.schedule.month)); S.sel.c = null; pickDay('c');
     saveCache(); sync(''); render();
     if(S.tab!=='sched') go(S.tab);
+    checkUpdate();
   }catch(e){
     console.error(e);
+    checkUpdate();
     if(S.me){ sync('離線'); toast(e.message || '連線失敗，顯示的是上次的資料') }
     else msg(e.message || '載入失敗，請關閉後重新開啟');
   }
