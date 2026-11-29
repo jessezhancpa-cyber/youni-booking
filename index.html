@@ -276,7 +276,7 @@ try{ const l = document.createElement('link'); l.rel = 'preconnect'; l.href = ne
 const CACHE_KEY = 'youni.boot.v2';
 const WD = '日一二三四五六';
 const TABS = ['sched','tix','mine','admin'];
-const S = { me:null, sched:{}, adm:null, tab:'sched', mi:{c:0,a:0}, sel:{c:null,a:null}, pick:null, busy:false, hist:null, sub:'days', draft:null, q:'', payBy:null, ns:{ days:[], time:'19:00', mode:'always', month:'', from:'', to:'' } };
+const S = { me:null, sched:{}, adm:null, tab:'sched', mi:{c:0,a:0}, sel:{c:null,a:null}, pick:null, busy:false, hist:null, sub:'days', draft:null, q:'', payBy:null, cash:{ user:'', plan:'' }, ns:{ days:[], time:'19:00', mode:'always', month:'', from:'', to:'' } };
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => 'NT$' + Number(n||0).toLocaleString('zh-TW');
@@ -414,7 +414,7 @@ function vTix(){
   const pend = me.pendingPayments || [];
   if(pend.length) h += `<div class="card"><h2>等待老師確認</h2><p class="sub">點錯了可以自己取消；老師確認後就不能取消了</p><div style="margin-top:6px">${pend.map(p => `<div class="row"><span><b>${p.count} 堂・${money(p.amount)}</b>
       <small>${p.method==='cash' ? '現場付現金' : `銀行轉帳・末 5 碼 ${esc(p.last5)}`}・${esc(p.createdAt)} 登記</small></span><button class="btn ghost sm" data-cancelpay="${esc(p.id)}">取消</button></div>`).join('')}</div></div>`;
-  h += `<div class="card"><div class="chead"><div><h2>購買團課券</h2><p class="sub">選好方案和付款方式，老師確認收款後就會加入</p></div></div>`;
+  h += `<div class="card"><div class="chead"><div><h2>購買團課券</h2><p class="sub">選好方案，轉帳後通知老師，確認收款就會加入</p></div></div>`;
   if(!plans.length) h += '<p class="note">目前沒有販售中的方案，請直接私訊老師。</p>';
   else {
     h += `<div class="plans">${plans.map(p => {
@@ -422,25 +422,17 @@ function vTix(){
       return `<button class="plan" aria-pressed="${p.id===(cur&&cur.id)}" data-plan="${esc(p.id)}"><span class="pn">${esc(p.label)}</span>
         <span class="pp">${money(p.price)}</span><span class="ps${save>0?' save':''}">${p.count>1?`每堂 ${per.toLocaleString()}${save>0?`・省 ${money(save)}`:''}`:`${p.count} 堂`}</span></button>`;
     }).join('')}</div>
-    <div class="step" style="margin-top:18px"><i>1</i><div><h3>選擇付款方式</h3><div class="paym" role="group" aria-label="付款方式">
-      <button class="plan" data-payby="transfer" aria-pressed="${S.payBy==='transfer'}"><span class="pn">銀行轉帳</span><span class="ps">先轉帳，再填末 5 碼通知老師</span></button>
-      <button class="plan" data-payby="cash" aria-pressed="${S.payBy==='cash'}"><span class="pn">現場付現金</span><span class="ps">上課時把現金交給老師</span></button></div>
-      ${!S.payBy ? '<p class="note" style="margin:8px 0 0">請先選擇付款方式，再繼續下一步。</p>' : ''}</div></div>`;
-    if(S.payBy==='transfer') h += `
-    <div class="step"><i>2</i><div><h3>轉帳 ${money(cur.price)} 到以下帳戶</h3><div class="acct">
+`;
+    h += `
+    <div class="step" style="margin-top:18px"><i>1</i><div><h3>轉帳 ${money(cur.price)} 到以下帳戶</h3><div class="acct">
       <div class="kv"><span>銀行</span><span>${esc(bank.name)}</span></div>
       <div class="kv"><span>帳號</span><span class="copy"><b id="acctNo">${esc(bank.account)}</b><button class="btn ghost sm" data-copy>複製</button></span></div>
       <div class="kv"><span>戶名</span><span>${esc(bank.holder)}</span></div>
       <div class="kv"><span>金額</span><b>${money(cur.price)}</b></div></div></div></div>
-    <div class="step"><i>3</i><div><h3><label for="last5">填寫你轉出帳號的末 5 碼</label></h3>
-      <input id="last5" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="例如 52031" value="${esc(last5)}"></div></div>
-    <div class="step"><i>4</i><div><button class="btn block" data-notify>我已轉帳，通知老師</button>
+    <div class="step"><i>2</i><div><h3><label for="last5">填寫你轉出帳號的末 5 碼</label></h3>
+      <input id="last5" inputmode="numeric" maxlength="5" autocomplete="off" value="${esc(last5)}"></div></div>
+    <div class="step"><i>3</i><div><button class="btn block" data-notify>我已轉帳，通知老師</button>
       <p class="caution"><span><b>還沒轉帳請先不要按。</b>老師對帳確認後才會加入團課券，並用 LINE 通知你。</span></p></div></div>`;
-    if(S.payBy==='cash') h += `
-    <div class="step"><i>2</i><div><h3>上課時把 ${money(cur.price)} 現金交給老師</h3>
-      <p class="note" style="margin:0">先登記，老師就知道你要買「${esc(cur.label)}」。收到現金後，老師會幫你加入團課券並用 LINE 通知你。</p></div></div>
-    <div class="step"><i>3</i><div><button class="btn block" data-cashreg>登記現場付現金</button>
-      <p class="caution"><span><b>這是「付現金」的登記，不是轉帳。</b>老師收到現金之前，這些堂數還不能使用。如果你已經轉帳了，請改選「銀行轉帳」。</span></p></div></div>`;
   }
   h += `</div><div class="card"><h2>使用紀錄</h2><div id="hist" style="margin-top:6px">${histHtml()}</div></div>`;
   $('#v-tix').innerHTML = h;
@@ -546,16 +538,27 @@ function admSlots(d){
     <p class="note" style="margin:0">新增後，學生要在「開課」有打開的月份才看得到。停開時段時，已經上過的課紀錄會保留。</p></div></div>`;
   return h;
 }
+function cashCard(d){
+  const plans = (d.plans||[]).filter(p=>p.active!==false), cs = S.cash, pl = plans.find(p=>p.id===cs.plan);
+  const studs = [...d.students].sort((a,b)=>String(a.name).localeCompare(String(b.name),'zh-Hant'));
+  return `<div class="card"><div class="chead"><div><h2>現場收現金</h2><p class="sub">學生在教室當面付現金時，收到後在這裡登記，堂數會馬上加入並通知學生</p></div></div><div style="display:grid;gap:12px">
+    <label class="fl">學生<select id="cashStu" style="height:44px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--surface);color:var(--ink)">
+      <option value="">選擇學生</option>${studs.map(x=>`<option value="${esc(x.userId)}" ${x.userId===cs.user?'selected':''}>${esc(x.name)}（剩 ${x.tickets} 堂）</option>`).join('')}</select></label>
+    <div class="fl">方案<div class="chips" role="group" aria-label="方案" style="flex-wrap:wrap">${plans.map(p=>`<button class="chip" data-cashplan="${esc(p.id)}" aria-pressed="${p.id===cs.plan}">${esc(p.label)}・${money(p.price)}</button>`).join('')}</div></div>
+    <button class="btn block" data-cashsale ${cs.user && pl ? '' : 'disabled'}>${pl ? `已收到現金 ${money(pl.price)}，加入 ${pl.count} 堂` : '已收到現金，加入堂數'}</button>
+    <p class="note" style="margin:0">名單裡找不到的話，請學生先從 LINE 打開一次預約頁。</p></div></div>`;
+}
 function admPay(d){
-  if(!d.payments.length) return `<div class="card empty"><b>沒有待確認的付款</b>學生登記轉帳或現金付款後會出現在這裡，你也會收到 LINE 通知。學生當場付現金卻沒登記的話，可以到「學生」直接幫他加堂數。</div>`;
-  return d.payments.map(p => { const cash = p.method==='cash';
+  const cc = cashCard(d);
+  if(!d.payments.length) return cc + `<div class="card empty"><b>沒有待確認的轉帳</b>學生回報轉帳後會出現在這裡，你也會收到 LINE 通知。</div>`;
+  return cc + `<div class="dayh"><h2>待確認的轉帳</h2><span class="note">${d.payments.length} 筆</span></div>` + d.payments.map(p => { const cash = p.method==='cash';
     return `<div class="card"><div class="sess-h"><div><b>${esc(p.name)}</b><div class="sub">${esc(p.createdAt)} 登記</div></div><span class="tag ${cash?'me':'warn'}">${cash?'現金':'轉帳'}</span></div>
     <div class="acct" style="margin:12px 0"><div class="kv"><span>方案</span><span>${esc(p.label)}</span></div><div class="kv"><span>金額</span><b>${money(p.amount)}</b></div>
       ${cash ? '<div class="kv"><span>付款方式</span><span>現場付現金</span></div>' : `<div class="kv"><span>轉出帳號末 5 碼</span><b>${esc(p.last5)}</b></div>`}</div>
     <div style="display:flex;gap:10px"><button class="btn ghost" style="flex:1" data-reject="${p.paymentId}">${cash?'取消登記':'查無這筆'}</button><button class="btn" style="flex:2" data-ok="${p.paymentId}">${cash?'已收到現金':'確認收款'}，發 ${p.count} 堂</button></div></div>`; }).join('');
 }
 function admStu(d){
-  return `<div class="card"><div class="chead"><div><h2>學生團課券</h2><p class="sub">現場收現金或補償時，可以手動加減</p></div><span class="note">${d.students.length} 位</span></div>
+  return `<div class="card"><div class="chead"><div><h2>學生團課券</h2><p class="sub">補償、更正時可以手動加減；收現金請用「收款 → 現場收現金」，才會留下收款紀錄</p></div><span class="note">${d.students.length} 位</span></div>
     <input id="q" type="search" placeholder="搜尋名字" value="${esc(S.q)}" autocomplete="off"><div id="stuList" style="margin-top:6px">${stuRows(d)}</div>
     <p class="note" style="margin:10px 0 0">學生第一次打開預約頁後就會出現在這裡。</p></div>
     <div class="card"><h2>匯出資料</h2><p class="sub">一個 Excel 檔分頁籤放學生、預約紀錄、轉帳、團課券異動、候補；手機或電腦都能下載</p>
@@ -666,14 +669,13 @@ document.addEventListener('click', e => {
     <div class="acts"><button class="btn ghost" data-close>先不要</button><button class="btn" data-close data-tab="tix">購買團課券</button></div>`);
   if(ds.wait) return run(async()=>{ const r=await api('waitJoin',{sessionId:ds.wait, month:ym}); applyStudent(r); toast('已加入候補，有空位會自動幫你預約'); say('候補 '+label(ds.wait)) });
   if(ds.unwait) return run(async()=>{ const r=await api('waitLeave',{sessionId:ds.unwait, month:ym}); applyStudent(r); toast('已退出候補') });
-  if(ds.payby){ S.payBy = ds.payby; return render() }
   if('notify' in ds){
     const v = ($('#last5').value||'').trim();
     if(!/^\d{5}$/.test(v)){ $('#last5').focus(); return toast('請填寫帳號末 5 碼，老師才能對帳') }
     const p = S.me.plans.find(x=>x.id===S.pick);
     return openSheet(`<h3>確認你已經轉帳了嗎？</h3>
       <dl><dt>方案</dt><dd>${esc(p.label)}</dd><dt>轉帳金額</dt><dd><b>${money(p.price)}</b></dd><dt>轉出帳號末 5 碼</dt><dd>${v}</dd></dl>
-      <p class="caution"><span><b>還沒轉帳請按「還沒轉帳」。</b>如果是要當場付現金，請回上一步改選「現場付現金」。</span></p>
+      <p class="caution"><span><b>還沒轉帳請按「還沒轉帳」</b>，轉帳完成後再回來通知老師。</span></p>
       <div class="acts"><button class="btn ghost" data-close>還沒轉帳</button><button class="btn" data-donotify="${v}">已轉帳，通知老師</button></div>`);
   }
   if(ds.donotify){
@@ -683,22 +685,6 @@ document.addEventListener('click', e => {
       openSheet(`<h3>已通知老師</h3><p class="note">${esc(p.label)}・${money(p.price)}・末 5 碼 ${v}</p>
         <p class="note">老師對帳後會加入 ${p.count} 堂團課券，並用 LINE 通知你。點錯的話，可以在「團課券」頁的「等待老師確認」取消。</p><div class="acts"><button class="btn" data-close>好</button></div>`);
       say(`已轉帳 ${p.label} ${money(p.price)}（末 5 碼 ${v}）`);
-    });
-  }
-  if('cashreg' in ds){
-    const p = S.me.plans.find(x=>x.id===S.pick);
-    return openSheet(`<h3>登記現場付現金？</h3>
-      <dl><dt>方案</dt><dd>${esc(p.label)}</dd><dt>現金金額</dt><dd><b>${money(p.price)}</b></dd><dt>付款方式</dt><dd>上課時把現金交給老師</dd></dl>
-      <p class="caution"><span><b>這不是轉帳。</b>老師收到現金後才會加入 ${p.count} 堂團課券；如果你已經轉帳了，請按「返回」改選「銀行轉帳」。</span></p>
-      <div class="acts"><button class="btn ghost" data-close>返回</button><button class="btn" data-docash>確定付現金</button></div>`);
-  }
-  if('docash' in ds){
-    const p = S.me.plans.find(x=>x.id===S.pick);
-    return run(async()=>{
-      const r = await api('buyNotify',{plan:S.pick, method:'cash', month:ym}); S.payBy = null; applyStudent(r);
-      openSheet(`<h3>已登記現場付現金</h3><p class="note">${esc(p.label)}・${money(p.price)}</p>
-        <p class="note">上課時把現金交給老師，老師收到後會加入團課券並用 LINE 通知你。點錯的話，可以在「團課券」頁的「等待老師確認」取消。</p><div class="acts"><button class="btn" data-close>好</button></div>`);
-      say(`現場付現金 ${p.label} ${money(p.price)}`);
     });
   }
   if(ds.cancelpay){
@@ -731,6 +717,15 @@ document.addEventListener('click', e => {
     return run(async()=>{ applyAdmin(await api('setSessionClosed',{sessionId:s.id, closed:closing})); toast(closing?'這個時段已關閉':'這個時段已開放') });
   }
   if(ds.dosess) return run(async()=>{ applyAdmin(await api('setSessionClosed',{sessionId:ds.dosess, closed:true})); closeSheet(); toast('已關閉，並通知預約的學生') });
+  if(ds.cashplan){ S.cash.plan = ds.cashplan; return render() }
+  if('cashsale' in ds){
+    const st = S.adm.students.find(x=>x.userId===S.cash.user), pl = S.adm.plans.find(p=>p.id===S.cash.plan);
+    if(!st || !pl) return toast('請選擇學生和方案');
+    return openSheet(`<h3>確認已收到現金？</h3><dl><dt>學生</dt><dd>${esc(st.name)}</dd><dt>方案</dt><dd>${esc(pl.label)}（${pl.count} 堂）</dd><dt>現金</dt><dd><b>${money(pl.price)}</b></dd></dl>
+      <p class="caution"><span><b>請確認現金已經收到手上</b>，按下後會馬上加入堂數並通知學生。</span></p>
+      <div class="acts"><button class="btn ghost" data-close>返回</button><button class="btn" data-docashsale>已收到，加入 ${pl.count} 堂</button></div>`);
+  }
+  if('docashsale' in ds) return run(async()=>{ const r = await api('cashSale',{ userId:S.cash.user, plan:S.cash.plan, month:aym }); closeSheet(); S.cash = { user:'', plan:'' }; applyAdmin(r); refreshMe(); toast(r.notice || '已加入堂數') });
   if(ds.ok) return run(async()=>{ applyAdmin(await api('confirmPayment',{paymentId:ds.ok, month:aym})); refreshMe(); toast('已發券，並用 LINE 通知學生') });
   if(ds.reject){
     const p = S.adm.payments.find(x=>x.paymentId===ds.reject), cash = p.method==='cash';
@@ -797,7 +792,9 @@ document.addEventListener('input', e => {
     row.querySelector('[data-per]').textContent = perText(p);
   }
 });
-document.addEventListener('change', e => { const m = { nsTime:'time', nsMonth:'month', nsFrom:'from', nsTo:'to' }[e.target.id]; if(m) S.ns[m] = e.target.value });
+document.addEventListener('change', e => {
+  if(e.target.id==='cashStu'){ S.cash.user = e.target.value; return render() }
+  const m = { nsTime:'time', nsMonth:'month', nsFrom:'from', nsTo:'to' }[e.target.id]; if(m) S.ns[m] = e.target.value });
 document.addEventListener('keydown', e => { if(e.key==='Escape') closeSheet() });
 
 /* ---------- 啟動 ---------- */
