@@ -93,6 +93,8 @@ main{max-width:560px;margin:0 auto;padding:16px 16px 24px}
 .days7 button{height:40px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-weight:600}
 .days7 button[aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:var(--onbtn)}
 .fl{display:grid;gap:6px;font-size:13px;color:var(--ink2)}
+.fl .plan{color:var(--ink)}
+.fl .plan .ps{color:var(--ink2)}
 .grid button.cd.shut .d{text-decoration:line-through;color:var(--neg)}
 .grid button.cd[aria-pressed=true]{background:var(--brandBg);box-shadow:inset 0 0 0 1.5px var(--brand);color:var(--brandInk)}
 .grid button.cd[aria-pressed=true] .d{color:var(--brandInk)}
@@ -271,7 +273,7 @@ const LIFF_ID = '2011970969-hRv5sps9';
 const API_URL = 'https://youni-booking.jessezhan-cpa.workers.dev';
 /* ================================== */
 // 版本號（每次更新我會換一個新的，不用改）：學生打開時如果手機裡是舊版，會自動換成新版
-const BUILD = '202611291415';
+const BUILD = '202611291419';
 
 const DEMO = typeof window.__DEMO_API === 'function';
 try{ const l = document.createElement('link'); l.rel = 'preconnect'; l.href = new URL(API_URL).origin; document.head.appendChild(l) }catch(_){}
@@ -546,7 +548,7 @@ function cashCard(d){
   return `<div class="card"><div class="chead"><div><h2>現場收現金</h2><p class="sub">學生在教室當面付現金時，收到後在這裡登記，堂數會馬上加入並通知學生</p></div></div><div style="display:grid;gap:12px">
     <label class="fl">學生<select id="cashStu" style="height:44px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--surface);color:var(--ink)">
       <option value="">選擇學生</option>${studs.map(x=>`<option value="${esc(x.userId)}" ${x.userId===cs.user?'selected':''}>${esc(x.name)}（剩 ${x.tickets} 堂）</option>`).join('')}</select></label>
-    <div class="fl">方案<div class="chips" role="group" aria-label="方案" style="flex-wrap:wrap">${plans.map(p=>`<button class="chip" data-cashplan="${esc(p.id)}" aria-pressed="${p.id===cs.plan}">${esc(p.label)}・${money(p.price)}</button>`).join('')}</div></div>
+    <div class="fl">方案<div class="plans" role="group" aria-label="方案">${plans.map(p=>`<button class="plan" data-cashplan="${esc(p.id)}" aria-pressed="${p.id===cs.plan}"><span class="pn">${esc(p.label)}</span><span class="pp">${money(p.price)}</span><span class="ps">${p.count} 堂</span></button>`).join('')}</div></div>
     <button class="btn block" data-cashsale ${cs.user && pl ? '' : 'disabled'}>${pl ? `已收到現金 ${money(pl.price)}，加入 ${pl.count} 堂` : '已收到現金，加入堂數'}</button>
     <p class="note" style="margin:0">名單裡找不到的話，請學生先從 LINE 打開一次預約頁。</p></div></div>`;
 }
